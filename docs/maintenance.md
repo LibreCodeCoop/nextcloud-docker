@@ -28,7 +28,7 @@ The `Discover maintained Nextcloud versions` workflow runs twice a day and on ma
 1. Extract the **Currently supported/maintained versions** table and cross-check the **EOL Versions** table.
 2. Reject missing headings, incompatible table structures, duplicate majors, expired EOL months, future release dates, and invalid release numbers.
 3. Verify each candidate against an official stable `nextcloud-releases/server` release and the exact `nextcloud:<full-version>-fpm` Docker Hub tag on AMD64 and ARM64.
-4. Write the candidate JSON only when validation succeeds.
+4. Propose patch upgrades and refreshed official image digests for existing majors, rejecting any downgrade of an approved patch. Write the candidate JSON only when validation succeeds.
 
 This job does **not** directly publish or alter production images.
 
@@ -99,7 +99,7 @@ Image metadata should use standard OCI labels wherever possible, including the s
 
 Keep tag naming consistent with the official Nextcloud model. Do not introduce `:dev`, `:dev-<major>`, bare `:<major>`, or `:nc-<major>` as new public conventions. The legacy development tag `:35` is not a required compatibility alias; see the consumer analysis in #52.
 
-Dependabot manages Docker and GitHub Actions references, including commit SHA pins and their release-version comments. Renovate handles only regex-managed values (Nextcloud image digests and the Trivy binary version), so the bots do not manage the same dependency. The CI rejects mutable external Actions references. The NCDD reusable-workflow example pins a source-branch snapshot; refresh its commit when updating that template.
+Dependabot manages Docker and GitHub Actions references, including commit SHA pins and their release-version comments. Renovate handles only the regex-managed Trivy binary version, so the bots do not manage the same dependency. The CI rejects mutable external Actions references. The NCDD reusable-workflow example pins a source-branch snapshot; refresh its commit when updating that template.
 
 The remaining implementation constraints tracked under #47 are to improve metadata when upstream identifiers become available, keep the stable and master publishing contracts aligned, preserve runtime and security gates, and maintain deployment compatibility until replacement approaches are validated.
 
@@ -107,15 +107,16 @@ The remaining implementation constraints tracked under #47 are to improve metada
 ## Automatic Docker base updates
 
 The supported Nextcloud JSON is the source of truth for the immutable Docker
-base references. Renovate updates each supported image tag and digest in a
-reviewable pull request. New major versions and EOL transitions remain managed
-by the existing maintenance-wiki discovery workflow, which preserves the
-Renovate-managed references for already-supported versions.
+base references. The maintenance-wiki discovery workflow is the single owner
+of supported majors, patch upgrades, refreshed official image digests and EOL
+transitions. All changes require a reviewed pull request; no scheduled discovery
+run publishes images directly.
 
 Dependabot manages the independent Nginx Dockerfile (also digest-pinned) and
 GitHub Actions. The stable Docker image workflow runs on pull requests and
 reviewed merges to main. It has no scheduled rebuild.
 
-The separate maintenance-wiki discovery cron is only for changes to the
-Nextcloud support inventory; it does not build or publish images. Docker base
+The separate maintenance-wiki discovery cron proposes changes to the
+Nextcloud support inventory and dispatches validation for the proposal; it does
+not publish images. Docker base
 updates alone do not detect changes in unpinned APT/APK packages.

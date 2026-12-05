@@ -13,8 +13,10 @@ setup() {
   WEB_IMAGE=ghcr.io/librecodecoop/nextcloud-docker-web
   SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
   INVENTORY="$TEST_ROOT/approved.json"
-  jq '.versions |= map(.eol = "2099-12")' \
-    .github/nextcloud-supported.json > "$INVENTORY"
+  # Use a fixed offline fixture, independent of the live approved releases.
+  bash scripts/nextcloud-versions.sh discover --wiki-file tests/fixtures/2026-supported.md \
+    --today 2026-10-20 --skip-upstream-check --file "$TEST_ROOT/fixture.json"
+  jq '.versions |= map(.eol = "2099-12")' "$TEST_ROOT/fixture.json" > "$INVENTORY"
   cat > "$TEST_ROOT/bin/docker" <<'MOCK'
 #!/usr/bin/env bash
 set -euo pipefail

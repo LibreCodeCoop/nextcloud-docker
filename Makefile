@@ -56,8 +56,8 @@ test-current-app-image:
 	  base_image='$(APP_BASE_IMAGE)'; \
 	  test -n "$$base_image" || { echo 'No approved Nextcloud image in .github/nextcloud-supported.json' >&2; exit 1; }; \
 	  docker buildx build --platform linux/amd64 --load --tag "$(APP_TEST_IMAGE)" \
-	    --build-arg "NEXTCLOUD_BASE_IMAGE=$$base_image" --file .docker/app/Dockerfile .docker/app; \
-	  $(MAKE) test-app-image APP_IMAGE="$(APP_TEST_IMAGE)"
+	    --build-arg "NEXTCLOUD_BASE_IMAGE=$$base_image" --file .docker/app/Dockerfile .docker/app
+	$(MAKE) test-app-image APP_IMAGE="$(APP_TEST_IMAGE)"
 
 scan-images:
 	@set -e; \

@@ -119,11 +119,19 @@ case "$command_name" in
       [[ $(date -u -d "$released" +%F 2>/dev/null) == "$released" ]] || error "Invalid release date: $released"
       digest="sha256:$(printf "%064d" 0)"
       if [[ $skip_upstream == false ]]; then digest=$(verify_release "$release"); fi
-      image=''
+      image="nextcloud:${release}-fpm@${digest}"
+      # The official wiki owns patch versions and the registry owns their digests.
+      # A stale wiki revision must not silently roll back an approved patch.
       if [[ -f $manifest ]]; then
-        image=$(jq -r --argjson major "$major" '.versions[]? | select(.major == $major) | .image // empty' "$manifest")
+        approved_image=$(jq -r --argjson major "$major" '.versions[]? | select(.major == $major) | .image // empty' "$manifest")
+        if [[ -n $approved_image ]]; then
+          approved_release=${approved_image#nextcloud:}
+          approved_release=${approved_release%%-fpm@*}
+          if [[ $approved_release != "$release" && $(printf '%s\n' "$release" "$approved_release" | sort -V | tail -n 1) == "$approved_release" ]]; then
+            error "Refusing to downgrade Nextcloud $major from $approved_release to $release"
+          fi
+        fi
       fi
-      if [[ -z $image ]]; then image="nextcloud:${release}-fpm@${digest}"; fi
       printf '%s\t%s\t%s\n' "$major" "$image" "$eol" >> "$tmpdir/images.tsv"
     done < "$tmpdir/releases.tsv"
 

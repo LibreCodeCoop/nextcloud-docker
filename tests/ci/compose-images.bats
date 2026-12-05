@@ -46,10 +46,21 @@ assert_published_images() {
 
 @test "maintainer builds use the reviewed upstream base independent of the Compose channel" {
   local approved_base target
+  # A dry run must not invoke Docker, even through recursive make recipes.
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  export DOCKER_CALL_LOG="$BATS_TEST_TMPDIR/docker.log"
+  cat > "$BATS_TEST_TMPDIR/bin/docker" <<'MOCK'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$DOCKER_CALL_LOG"
+exit 99
+MOCK
+  chmod +x "$BATS_TEST_TMPDIR/bin/docker"
+  export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
   approved_base=$(jq -er '.versions[-1].image' "$REPO_ROOT/.github/nextcloud-supported.json")
 
   for target in test-current-app-image scan-images; do
     run make --no-print-directory -n -C "$REPO_ROOT" "$target"
+    [ ! -e "$DOCKER_CALL_LOG" ]
     [ "$status" -eq 0 ]
     [[ "$output" == *"base_image='$approved_base'"* ]]
     [[ "$output" == *'NEXTCLOUD_BASE_IMAGE=$base_image'* ]]

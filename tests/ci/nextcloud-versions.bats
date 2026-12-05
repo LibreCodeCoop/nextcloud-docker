@@ -140,14 +140,48 @@ MOCK
   [ "$status" -ne 0 ]
 }
 
-@test "wiki discovery preserves Renovate-updated image refs" {
+@test "wiki discovery advances an already-approved major to the next patch" {
   discover_fixture 2026-supported 2026-10-20
-  jq '.versions[2].image = "nextcloud:35.0.3-fpm@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"' "$inventory" > "$TEST_ROOT/renovate.json"
-  cp "$TEST_ROOT/renovate.json" "$inventory"
-  discover_fixture 2026-supported 2026-10-20
-  [ "$(jq -r '.versions[2].image' "$inventory")" = "nextcloud:35.0.3-fpm@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" ]
-  run bash "$script" matrix --file "$inventory" --today 2026-10-20
+  sed -e 's/\*\*35\.0\.2\*\*/**35.0.3**/' \
+      -e 's/\*\*34\.0\.5\*\*/**34.0.6**/' \
+      -e 's/\*\*33\.0\.10\*\*/**33.0.11**/' \
+      tests/fixtures/2026-supported.md > "$TEST_ROOT/updated.md"
+  run bash "$script" discover --wiki-file "$TEST_ROOT/updated.md" \
+    --today 2026-11-12 --skip-upstream-check --file "$inventory"
   [ "$status" -eq 0 ]
+  [[ "$output" == *'manifest updated'* ]]
+  jq -e '[.versions[].image | split(":")[1] | split("-fpm@")[0]] == ["33.0.11","34.0.6","35.0.3"]' "$inventory"
+}
+@test "wiki discovery refreshes a rebuilt official image digest" {
+  discover_fixture 2026-supported 2026-10-20
+  cat > "$TEST_ROOT/bin/curl" <<'MOCK'
+#!/usr/bin/env bash
+url="${*: -1}"
+case "$url" in
+  *api.github.com*) printf '{"tag_name":"%s","prerelease":false,"draft":false}\n' "${url##*/}" ;;
+  *hub.docker.com*) printf '{"name":"%s","digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","images":[{"os":"linux","architecture":"amd64"},{"os":"linux","architecture":"arm64"}]}\n' "${url##*/}" ;;
+  *) exit 1 ;;
+esac
+MOCK
+  chmod +x "$TEST_ROOT/bin/curl"
+  run bash "$script" discover --wiki-file tests/fixtures/2026-supported.md \
+    --today 2026-10-20 --file "$inventory"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'manifest updated'* ]]
+  jq -e 'all(.versions[]; .image | endswith("@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"))' "$inventory"
+  run bash "$script" discover --wiki-file tests/fixtures/2026-supported.md \
+    --today 2026-10-20 --file "$inventory"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'manifest unchanged'* ]]
+}
+@test "stale wiki cannot downgrade an already-approved patch" {
+  discover_fixture 2026-supported 2026-10-20
+  jq '.versions[2].image = "nextcloud:35.0.10-fpm@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"' "$inventory" > "$TEST_ROOT/newer.json"
+  cp "$TEST_ROOT/newer.json" "$inventory"
+  run discover_fixture 2026-supported 2026-10-20
+  [ "$status" -ne 0 ]
+  [[ "$output" == *'downgrade'* ]]
+  cmp "$TEST_ROOT/newer.json" "$inventory"
 }
 
 @test "web Dockerfile uses a complete SHA256 digest" {

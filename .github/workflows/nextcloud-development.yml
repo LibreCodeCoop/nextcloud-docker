@@ -35,7 +35,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: nextcloud-master-${{ github.event_name }}-${{ github.ref }}
+  group: nextcloud-master-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -65,9 +65,29 @@ jobs:
       - name: Test development image scripts
         run: make test-development-image-scripts
 
+  resolve:
+    name: Resolve shared upstream inputs
+    needs: script-tests
+    runs-on: ubuntu-latest
+    outputs:
+      base_image: ${{ steps.upstream.outputs.base_image }}
+      base_digest: ${{ steps.upstream.outputs.base_digest }}
+      source_sha512: ${{ steps.upstream.outputs.source_sha512 }}
+      created: ${{ steps.upstream.outputs.created }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve upstream inputs
+        id: upstream
+        shell: bash
+        run: bash scripts/resolve-nextcloud-upstream.sh "${NEXTCLOUD_BASE_TAG}" "${NEXTCLOUD_DAILY_URL}" >> "${GITHUB_OUTPUT}"
+
   validate:
     needs:
-      - script-tests
+      - resolve
     name: master-fpm / linux/${{ matrix.arch }}
     runs-on: ubuntu-latest
     permissions:
@@ -103,11 +123,6 @@ jobs:
           detik-install: false
           file-install: false
 
-      - name: Resolve upstream inputs
-        id: upstream
-        shell: bash
-        run: bash scripts/resolve-nextcloud-upstream.sh "${NEXTCLOUD_BASE_TAG}" "${NEXTCLOUD_DAILY_URL}" >> "${GITHUB_OUTPUT}"
-
       - name: Build Nextcloud master app image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -115,22 +130,23 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           load: true
           build-args: |
-            NEXTCLOUD_BASE_IMAGE=${{ steps.upstream.outputs.base_image }}
+            NEXTCLOUD_BASE_IMAGE=${{ needs.resolve.outputs.base_image }}
             NEXTCLOUD_SOURCE=daily
             NEXTCLOUD_DAILY_URL=${{ env.NEXTCLOUD_DAILY_URL }}
+            NEXTCLOUD_DAILY_SHA512=${{ needs.resolve.outputs.source_sha512 }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.created=${{ steps.upstream.outputs.created }}
+            org.opencontainers.image.created=${{ needs.resolve.outputs.created }}
             org.opencontainers.image.version=master-fpm
             coop.librecode.nextcloud.channel=master
             coop.librecode.nextcloud.source=${{ env.NEXTCLOUD_DAILY_URL }}
-            coop.librecode.nextcloud.source.sha512=${{ steps.upstream.outputs.source_sha512 }}
-            coop.librecode.nextcloud.base.digest=${{ steps.upstream.outputs.base_digest }}
+            coop.librecode.nextcloud.source.sha512=${{ needs.resolve.outputs.source_sha512 }}
+            coop.librecode.nextcloud.base.digest=${{ needs.resolve.outputs.base_digest }}
             coop.librecode.runtime.variant=fpm
           tags: scan/master:${{ matrix.arch }}
-          cache-from: type=gha,scope=master-${{ matrix.arch }}
-          cache-to: type=gha,mode=max,scope=master-${{ matrix.arch }}
+          # Refresh unpinned OS packages even if the archive digest is unchanged.
+          no-cache: true
 
       - name: Install Trivy
         uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
@@ -153,7 +169,7 @@ jobs:
         run: make test-app-image
 
       - name: Log in to GitHub Container Registry
-        if: github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
         with:
           registry: ghcr.io
@@ -161,13 +177,13 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push validated architecture image
-        if: github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         shell: bash
         run: bash scripts/push-master-architecture.sh "${APP_IMAGE}" "scan/master:${{ matrix.arch }}" "${GITHUB_SHA}" "${{ matrix.arch }}"
 
   publish:
     name: Publish master-fpm manifest
-    if: github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs:
       - validate
     runs-on: ubuntu-latest

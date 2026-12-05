@@ -113,3 +113,47 @@ EOF
   grep -Fx "buildx imagetools create --tag ghcr.io/example/app:master-fpm ghcr.io/example/app:master-fpm-abc123-amd64 ghcr.io/example/app:master-fpm-abc123-arm64" "$TEST_ROOT/docker.log"
   grep -Fx "buildx imagetools inspect ghcr.io/example/app:master-fpm" "$TEST_ROOT/docker.log"
 }
+
+@test "daily download accepts only the resolved checksum" {
+  printf 'daily payload\n' > "$TEST_ROOT/source"
+  export DAILY_FIXTURE="$TEST_ROOT/source"
+  cat > "$BIN_DIR/curl" <<'MOCK'
+#!/usr/bin/env bash
+set -eu
+[ "$1" = "-fsSL" ]
+[ "$3" = "-o" ]
+cp "$DAILY_FIXTURE" "$4"
+MOCK
+  chmod +x "$BIN_DIR/curl"
+  digest=$(sha512sum "$DAILY_FIXTURE" | cut -d' ' -f1)
+  run sh .docker/app/fetch-nextcloud-daily.sh https://example.invalid/daily.tar.bz2 "$digest" "$TEST_ROOT/download"
+  [ "$status" -eq 0 ]
+  cmp "$DAILY_FIXTURE" "$TEST_ROOT/download"
+  printf 'changed payload\n' > "$DAILY_FIXTURE"
+  run sh .docker/app/fetch-nextcloud-daily.sh https://example.invalid/daily.tar.bz2 "$digest" "$TEST_ROOT/download"
+  [ "$status" -ne 0 ]
+}
+
+@test "daily download rejects missing or malformed checksum before downloading" {
+  cat > "$BIN_DIR/curl" <<'MOCK'
+#!/bin/sh
+touch "$CURL_LOG"
+exit 99
+MOCK
+  export CURL_LOG="$TEST_ROOT/curl.log"
+  chmod +x "$BIN_DIR/curl"
+  for digest in '' bad; do
+    run sh .docker/app/fetch-nextcloud-daily.sh https://example.invalid/daily.tar.bz2 "$digest" "$TEST_ROOT/download"
+    [ "$status" -ne 0 ]
+    [ ! -e "$CURL_LOG" ]
+  done
+}
+
+@test "master matrix consumes one resolved checksum and refreshes package layers" {
+  workflow=.github/workflows/nextcloud-development.yml
+  grep -F 'NEXTCLOUD_DAILY_SHA512=${{ needs.resolve.outputs.source_sha512 }}' "$workflow"
+  grep -F 'coop.librecode.nextcloud.source.sha512=${{ needs.resolve.outputs.source_sha512 }}' "$workflow"
+  grep -F 'no-cache: true' "$workflow"
+  grep -F 'ARG NEXTCLOUD_DAILY_SHA512' .docker/app/Dockerfile
+  grep -F '"${NEXTCLOUD_DAILY_SHA512}"' .docker/app/Dockerfile
+}

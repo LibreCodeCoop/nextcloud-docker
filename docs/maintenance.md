@@ -65,6 +65,16 @@ Stable publication runs on pushes to `main` or manual dispatch on `main`. Pull r
 
 The separate `.github/workflows/nextcloud-development.yml` workflow follows the latest upstream Nextcloud Server master archive. It builds and scans AMD64 and ARM64 images, runs runtime acceptance, and promotes `:master-fpm` when its release gates pass.
 
+Pull requests build the daily image and run runtime acceptance. If the candidate
+contains HIGH/CRITICAL findings, CI builds the exact PR base using the same
+resolved daily archive and Docker base digest, then compares Trivy findings
+(including occurrence counts) using the same vulnerability database. New or
+changed findings, scanner errors, and EOL operating systems fail the PR.
+Identical pre-existing findings remain visible as warnings and JSON artifacts;
+they are not classified as PR regressions. This comparison never authorizes
+publication: all non-PR runs still require the original strict Trivy gate.
+A clean candidate needs no baseline build.
+
 This development channel is separate from the stable JSON and must not be labeled as a numbered, stable Nextcloud major. Its architecture-specific staging tags are internal publication details.
 
 ## Testing and diagnostics

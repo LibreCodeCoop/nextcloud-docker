@@ -8,6 +8,7 @@ on:
       - '.docker/app/**'
       - 'tests/app/**'
       - 'scripts/scan-images.sh'
+      - 'scripts/master-pr-security.sh'
       - 'trivy.yaml'
       - '.github/workflows/nextcloud-development.yml'
       - 'scripts/resolve-nextcloud-upstream.sh'
@@ -21,6 +22,7 @@ on:
       - '.docker/app/**'
       - 'tests/app/**'
       - 'scripts/scan-images.sh'
+      - 'scripts/master-pr-security.sh'
       - 'trivy.yaml'
       - '.github/workflows/nextcloud-development.yml'
       - 'scripts/resolve-nextcloud-upstream.sh'
@@ -64,6 +66,9 @@ jobs:
 
       - name: Test development image scripts
         run: make test-development-image-scripts
+
+      - name: ShellCheck master PR security script
+        run: shellcheck scripts/master-pr-security.sh
 
   resolve:
     name: Resolve shared upstream inputs
@@ -155,12 +160,64 @@ jobs:
           version: v0.75.0
           cache: true
 
-      - name: Scan Nextcloud master app image
+      - name: Scan Nextcloud master app image (strict publication gate)
+        if: github.event_name != 'pull_request'
         shell: bash
         env:
           ARCH: ${{ matrix.arch }}
         run: |
           bash scripts/scan-images.sh "app@linux/${ARCH}=scan/master:${ARCH}"
+
+      - name: Scan PR candidate
+        if: github.event_name == 'pull_request'
+        id: candidate_scan
+        shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          bash scripts/master-pr-security.sh scan "scan/master:${ARCH}" "linux/${ARCH}" trivy-results/candidate.json
+
+      # A clean candidate needs no baseline. Otherwise compare with the exact
+      # PR base, built with the same daily archive and Docker base digest.
+      - name: Checkout PR base for security comparison
+        if: github.event_name == 'pull_request' && steps.candidate_scan.outputs.has_findings == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .master-baseline
+          persist-credentials: false
+
+      - name: Build baseline master app image
+        if: github.event_name == 'pull_request' && steps.candidate_scan.outputs.has_findings == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .master-baseline/.docker/app
+          platforms: linux/${{ matrix.arch }}
+          load: true
+          build-args: |
+            NEXTCLOUD_BASE_IMAGE=${{ needs.resolve.outputs.base_image }}
+            NEXTCLOUD_SOURCE=daily
+            NEXTCLOUD_DAILY_URL=${{ env.NEXTCLOUD_DAILY_URL }}
+            NEXTCLOUD_DAILY_SHA512=${{ needs.resolve.outputs.source_sha512 }}
+          tags: scan/master-baseline:${{ matrix.arch }}
+          no-cache: true
+
+      - name: Compare PR vulnerabilities against base
+        if: github.event_name == 'pull_request' && steps.candidate_scan.outputs.has_findings == 'true'
+        shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          bash scripts/master-pr-security.sh scan "scan/master-baseline:${ARCH}" "linux/${ARCH}" trivy-results/baseline.json --skip-db-update
+          bash scripts/master-pr-security.sh compare trivy-results/baseline.json trivy-results/candidate.json
+
+      - name: Save PR security comparison reports
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: master-pr-security-${{ matrix.arch }}
+          path: trivy-results/*.json
+          if-no-files-found: ignore
 
       - name: Runtime acceptance
         shell: bash

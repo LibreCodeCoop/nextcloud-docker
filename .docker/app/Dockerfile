@@ -7,17 +7,13 @@ FROM ${NEXTCLOUD_BASE_IMAGE} AS release
 
 FROM ${NEXTCLOUD_BASE_IMAGE} AS daily
 ARG NEXTCLOUD_DAILY_URL
+ARG NEXTCLOUD_DAILY_SHA512
+COPY fetch-nextcloud-daily.sh /tmp/fetch-nextcloud-daily.sh
 RUN set -eux; \
-    test -n "${NEXTCLOUD_DAILY_URL}"; \
-    archive_name="$(basename "${NEXTCLOUD_DAILY_URL}")"; \
-    curl -fsSL "${NEXTCLOUD_DAILY_URL}" -o "/tmp/${archive_name}"; \
-    curl -fsSL "${NEXTCLOUD_DAILY_URL}.sha512" -o "/tmp/${archive_name}.sha512"; \
-    expected_sha512="$(awk -v archive="${archive_name}" '$2 == archive { print $1; exit }' "/tmp/${archive_name}.sha512")"; \
-    test -n "${expected_sha512}"; \
-    echo "${expected_sha512}  /tmp/${archive_name}" | sha512sum -c -; \
+    sh /tmp/fetch-nextcloud-daily.sh "${NEXTCLOUD_DAILY_URL}" "${NEXTCLOUD_DAILY_SHA512}" /tmp/nextcloud-daily.tar.bz2; \
     rm -rf /usr/src/nextcloud; \
-    tar -xjf "/tmp/${archive_name}" -C /usr/src/; \
-    rm -f "/tmp/${archive_name}" "/tmp/${archive_name}.sha512"; \
+    tar -xjf /tmp/nextcloud-daily.tar.bz2 -C /usr/src/; \
+    rm -f /tmp/nextcloud-daily.tar.bz2 /tmp/fetch-nextcloud-daily.sh; \
     rm -rf /usr/src/nextcloud/updater; \
     mkdir -p /usr/src/nextcloud/data /usr/src/nextcloud/custom_apps; \
     chmod +x /usr/src/nextcloud/occ

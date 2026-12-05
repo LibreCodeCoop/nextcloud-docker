@@ -11,7 +11,7 @@ The application uses one `.docker/app/Dockerfile` for stable releases and develo
 
 The base PHP runtime and Nextcloud server payload are separate inputs. The development channel therefore follows upstream `master` without being tied to the next numbered major.
 
-For daily builds, `NEXTCLOUD_DAILY_URL` identifies the upstream archive. The Dockerfile fetches its SHA-512 checksum and prepares the payload for the official Nextcloud entrypoint. The workflow also records the upstream base image digest and archive checksum for traceability.
+For daily builds, `NEXTCLOUD_DAILY_URL` identifies the upstream archive and `NEXTCLOUD_DAILY_SHA512` pins the resolved archive checksum. The workflow resolves the base image digest and archive checksum once for both architectures. The Dockerfile verifies the downloaded bytes against that checksum before replacing the server payload; a moving URL that changes mid-build fails closed. Daily builds disable layer reuse to refresh unpinned OS packages. The same resolved digests are recorded in image metadata.
 
 The generic image retains required runtime dependencies such as Poppler, UTF-8 locale support, and the PHP bz2 extension. Avoid reinstalling extensions already provided by the official Nextcloud base. Keep LibreSign-specific behavior outside this generic runtime.
 

@@ -1,0 +1,17 @@
+[
+  {
+    "finding": {
+      "class": "lang-pkgs",
+      "type": "composer-vendor",
+      "target": "usr/src/nextcloud/3rdparty/composer/installed.json",
+      "id": "CVE-2026-108082",
+      "package": "symfony/http-foundation",
+      "path": "",
+      "version": "v7.4.15",
+      "severity": "HIGH"
+    },
+    "expires": "2026-12-24",
+    "issue": 108,
+    "reason": "Temporary development-only acceptance of a known upstream DoS while Nextcloud master still ships the affected checksummed upstream payload; no production use. Review before expiry; do not renew automatically."
+  }
+]

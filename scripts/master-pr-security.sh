@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PR-only regression checks; publishing uses the strict scan-images.sh gate.
+# Development image regression and publication policy. Stable images remain strict.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -79,13 +79,54 @@ compare() {
     fail "Security regression: $count new or changed vulnerability occurrence(s)"
   fi
   count=$(jq 'length' <<< "$candidate")
-  printf 'No security regression; %s pre-existing finding(s). The strict publication gate remains unchanged.\n' "$count"
+  printf 'No security regression; %s pre-existing finding(s). Publication is evaluated separately.\n' "$count"
   if (( count > 0 )); then
     jq . <<< "$candidate"
-    printf '::warning::%s pre-existing vulnerability occurrence(s) remain; master publication is still subject to the strict scan.\n' "$count"
+    printf '::warning::%s pre-existing vulnerability occurrence(s) remain; master publication is subject to the separate publication policy.\n' "$count"
   fi
   if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-    printf '### Master PR security comparison\n\nNo new findings; %s pre-existing occurrence(s). Publication still requires a clean strict scan.\n' "$count" >> "$GITHUB_STEP_SUMMARY"
+    printf '### Master PR security comparison\n\nNo new findings; %s pre-existing occurrence(s). Publication requires a clean scan or a reviewed, unexpired development exception.\n' "$count" >> "$GITHUB_STEP_SUMMARY"
+  fi
+}
+
+publication() {
+  local report=$1 policy=$2 data rejected count today
+  data=$(findings "$report") || fail "Invalid or missing publication report"
+  today=$(date -u +%F)
+  rejected=$(jq -cn --argjson findings "$data" --arg today "$today" --slurpfile policy "$policy" '
+    def nonempty: type == "string" and length > 0;
+    if ($policy | length) != 1 or ($policy[0] | type) != "array"
+    then error("invalid exception policy") else $policy[0] end |
+    if all(.[];
+      type == "object" and (.expires | type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")) and
+      (.issue | type == "number" and . > 0 and floor == .) and
+      (.reason | nonempty) and
+      (.finding | type == "object" and .severity == "HIGH" and
+        ([.class,.type,.target,.id,.package,.version] | all(.[]; nonempty)) and
+        (.path | type == "string")))
+    then . else error("invalid exception entry") end |
+    if (map(.finding) | length) != (map(.finding) | unique | length)
+    then error("duplicate exception") else . end |
+    map(select(.expires > $today) | .finding) as $allowed |
+    $findings | group_by(.) | map(
+      . as $group | if ($allowed | index($group[0])) != null then $group[1:] else $group end
+    ) | add // []
+  ') || fail "Invalid or missing development exception policy"
+  count=$(jq 'length' <<< "$rejected")
+  if (( count > 0 )); then
+    jq . <<< "$rejected"
+    fail "Publication blocked: $count finding(s) without an active reviewed exception"
+  fi
+  count=$(jq 'length' <<< "$data")
+  if (( count > 0 )); then
+    jq . <<< "$data"
+    printf '::warning::Development publication with %s known finding(s); see reviewed exceptions and linked issues. Not for production.\n' "$count"
+  fi
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    printf '### Master publication security policy\n\n%s known finding(s) covered by active exceptions. Full gate report retained; development only.\n' "$count" >> "$GITHUB_STEP_SUMMARY"
+    if (( count > 0 )); then
+      jq -r --argjson findings "$data" '.[] | select(.finding as $f | $findings | index($f) != null) | "- Issue #\(.issue), expires \(.expires) UTC: \(.finding.id) / \(.finding.package) \(.finding.version)"' "$policy" >> "$GITHUB_STEP_SUMMARY"
+    fi
   fi
 }
 
@@ -101,5 +142,10 @@ case "${1:-}" in
     (( $# == 2 )) || fail "Usage: $0 compare BASE_REPORT CANDIDATE_REPORT"
     compare "$@"
     ;;
-  *) fail "Expected scan or compare" ;;
+  publication)
+    shift
+    (( $# == 2 )) || fail "Usage: $0 publication REPORT POLICY"
+    publication "$@"
+    ;;
+  *) fail "Expected scan, compare or publication" ;;
 esac

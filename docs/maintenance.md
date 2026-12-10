@@ -72,8 +72,20 @@ resolved daily archive and Docker base digest, then compares Trivy findings
 changed findings, scanner errors, and EOL operating systems fail the PR.
 Identical pre-existing findings remain visible as warnings and JSON artifacts;
 they are not classified as PR regressions. This comparison never authorizes
-publication: all non-PR runs still require the original strict Trivy gate.
+publication: non-PR runs evaluate the same HIGH/CRITICAL fixed-finding report
+against the reviewed `.github/master-security-exceptions.json` policy.
 A clean candidate needs no baseline build.
+
+A development exception covers exactly one matching finding (including package,
+version, path, severity and vulnerability ID), must link a tracking issue and
+expires at the start of its stated UTC date. CRITICAL findings, additional
+occurrences, scanner errors and EOL operating systems are not waived. The
+original JSON gate report is retained as an artifact even on failures; no CVE
+is suppressed at scan time. Both architectures still require runtime acceptance.
+The stable image workflow is unchanged and does not read this exception file.
+Review exceptions through normal protected-branch PRs; never renew automatically.
+See #108 for the temporary Symfony finding. `master-fpm` is not a production
+channel.
 
 This development channel is separate from the stable JSON and must not be labeled as a numbered, stable Nextcloud major. Its architecture-specific staging tags are internal publication details.
 

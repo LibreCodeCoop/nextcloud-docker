@@ -99,11 +99,57 @@ MOCK
   [ "$status" -ne 0 ]
 }
 
-@test "strict publication scan is not replaced by the PR regression scan" {
+@test "publication policy is separate from the PR regression scan" {
   workflow="$repo_root/.github/workflows/nextcloud-development.yml"
   grep -F "if: github.event_name != 'pull_request'" "$workflow"
-  grep -F 'bash scripts/scan-images.sh "app@linux/${ARCH}=scan/master:${ARCH}"' "$workflow"
+  grep -F 'bash scripts/master-pr-security.sh publication trivy-results/publication.json .github/master-security-exceptions.json' "$workflow"
   grep -F 'ref: ${{ github.event.pull_request.base.sha }}' "$workflow"
   grep -F 'bash scripts/master-pr-security.sh compare' "$workflow"
   grep -F "if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'" "$workflow"
+}
+
+make_policy() {
+  jq -n --arg expires "$1" '[{finding:{class:"lang-pkgs",type:"composer",target:"usr/src/nextcloud/3rdparty/composer/installed.json",id:"CVE-TEST-1",package:"symfony/http-foundation",path:"",version:"7.4.15",severity:"HIGH"},issue:108,reason:"Development only",expires:$expires}]' > "$BATS_TEST_TMPDIR/policy.json"
+}
+
+@test "publication allows exactly one unexpired HIGH exception and retains report" {
+  make_policy 2099-01-01
+  run bash "$script" publication "$candidate" "$BATS_TEST_TMPDIR/policy.json"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"known finding"* ]]
+  cmp "$base" "$candidate"
+}
+
+@test "publication rejects expired, different, critical and duplicate findings" {
+  make_policy 2000-01-01
+  run bash "$script" publication "$candidate" "$BATS_TEST_TMPDIR/policy.json"
+  [ "$status" -ne 0 ]
+  make_policy 2099-01-01
+  for change in '.Results[0].Vulnerabilities[0].InstalledVersion = "7.4.16"' '.Results[0].Vulnerabilities[0].Severity = "CRITICAL"' '.Results[0].Vulnerabilities += .Results[0].Vulnerabilities' '.Results[0].Target = "other.json"'; do
+    jq "$change" "$base" > "$candidate"
+    run bash "$script" publication "$candidate" "$BATS_TEST_TMPDIR/policy.json"
+    [ "$status" -ne 0 ]
+  done
+}
+
+@test "publication rejects invalid or missing policy and malformed reports" {
+  make_policy 2099-01-01
+  run bash "$script" publication "$candidate" "$BATS_TEST_TMPDIR/missing.json"
+  [ "$status" -ne 0 ]
+  for invalid in '{}' '[{}]'; do
+    printf '%s\n' "$invalid" > "$BATS_TEST_TMPDIR/policy.json"
+    run bash "$script" publication "$candidate" "$BATS_TEST_TMPDIR/policy.json"
+    [ "$status" -ne 0 ]
+  done
+  make_policy 2099-01-01
+  printf '{}\n' > "$candidate"
+  run bash "$script" publication "$candidate" "$BATS_TEST_TMPDIR/policy.json"
+  [ "$status" -ne 0 ]
+}
+
+@test "clean publication passes even after the exception expires" {
+  make_policy 2000-01-01
+  jq '.Results[0].Vulnerabilities = []' "$base" > "$candidate"
+  run bash "$script" publication "$candidate" "$BATS_TEST_TMPDIR/policy.json"
+  [ "$status" -eq 0 ]
 }

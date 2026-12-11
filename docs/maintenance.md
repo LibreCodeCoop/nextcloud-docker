@@ -23,12 +23,13 @@ The file `.github/nextcloud-supported.json` is the authoritative **reviewed** in
 
 The [official Nextcloud Server maintenance wiki](https://github.com/nextcloud/server/wiki/Maintenance-and-Release-Schedule) is the primary source for determining supported majors. The watcher is not driven by the `nextcloud/docker` repository's image-retention list or by third-party EOL services.
 
-The `Discover maintained Nextcloud versions` workflow runs twice a day and on manual dispatch. It uses `scripts/nextcloud-versions.sh` and `scripts/parse-nextcloud-wiki.awk` to:
+The `Discover maintained Nextcloud versions` workflow runs every 30 minutes (best effort, subject to GitHub scheduling) and on manual dispatch. The upstream release event itself cannot trigger workflows in this repository without an external webhook/dispatch integration. It uses `scripts/nextcloud-versions.sh` and `scripts/parse-nextcloud-wiki.awk` to:
 
 1. Extract the **Currently supported/maintained versions** table and cross-check the **EOL Versions** table.
 2. Reject missing headings, incompatible table structures, duplicate majors, expired EOL months, future release dates, and invalid release numbers.
-3. Verify each candidate against an official stable `nextcloud-releases/server` release and the exact `nextcloud:<full-version>-fpm` Docker Hub tag on AMD64 and ARM64.
-4. Propose patch upgrades and refreshed official image digests for existing majors, rejecting any downgrade of an approved patch. Write the candidate JSON only when validation succeeds.
+3. List published stable releases from `nextcloud-releases/server` and select the numerically highest version per supported major, ignoring drafts, prereleases, future releases and unsupported majors. The wiki patch and reviewed version are lower bounds, not the source of new patch releases. Fetch up to five recent pages and fail closed if a maintained major is not covered.
+4. Verify each candidate against its exact official release and `nextcloud:<full-version>-fpm` Docker Hub tag on AMD64 and ARM64. If the latest official image is not ready, preserve the complete reviewed manifest and retry on the next scheduled run.
+5. Propose patch upgrades and refreshed official image digests for existing majors, rejecting any downgrade of an approved patch. Write the candidate JSON only when validation succeeds.
 
 This job does **not** directly publish or alter production images.
 

@@ -92,42 +92,52 @@ discover_fixture() {
   run bash "$script" matrix --file "$TEST_ROOT/expired.json" --today 2026-10-20
   [ "$status" -ne 0 ]
 }
-@test "upstream confirmation verifies release and both FPM architectures" {
+
+mock_upstream() {
+  jq -n '["33.0.10","34.0.5","35.0.2"] | map({tag_name:("v"+.),draft:false,prerelease:false,published_at:"2026-10-15T08:10:00Z"})' > "$TEST_ROOT/releases-1.json"
   cat > "$TEST_ROOT/bin/curl" <<'MOCK'
 #!/usr/bin/env bash
+set -eu
 url="${*: -1}"
 case "$url" in
-  *api.github.com*)
-    tag="${url##*/}"
-    printf '{"tag_name":"%s","prerelease":false,"draft":false}\n' "$tag"
+  *'releases?per_page=100&page='*)
+    page="${url##*=}"
+    cat "$TEST_ROOT/releases-$page.json"
+    ;;
+  *api.github.com*/releases/tags/*)
+    printf '{"tag_name":"%s","prerelease":false,"draft":false}\n' "${url##*/}"
     ;;
   *hub.docker.com*)
     tag="${url##*/}"
-    printf '{"name":"%s","digest":"sha256:%064d","images":[{"os":"linux","architecture":"amd64"},{"os":"linux","architecture":"arm64"}]}\n' "$tag" 0
+    if [[ "${MOCK_MISSING_TAG:-}" == "$tag" ]]; then exit 22; fi
+    digest="${MOCK_DIGEST:-sha256:0000000000000000000000000000000000000000000000000000000000000000}"
+    if [[ "${MOCK_MISSING_ARM64:-false}" == true ]]; then
+      printf '{"name":"%s","digest":"%s","images":[{"os":"linux","architecture":"amd64"}]}\n' "$tag" "$digest"
+    else
+      printf '{"name":"%s","digest":"%s","images":[{"os":"linux","architecture":"amd64"},{"os":"linux","architecture":"arm64"}]}\n' "$tag" "$digest"
+    fi
     ;;
   *) exit 1 ;;
 esac
 MOCK
   chmod +x "$TEST_ROOT/bin/curl"
-  run bash "$script" discover --wiki-file tests/fixtures/2026-supported.md \
-    --today 2026-10-20 --file "$inventory"
+}
+
+discover_live_fixture() {
+  bash "$script" discover --wiki-file tests/fixtures/2026-supported.md \
+    --today "${1:-2026-10-20}" --file "$inventory"
+}
+
+@test "upstream confirmation verifies release and both FPM architectures" {
+  mock_upstream
+  run discover_live_fixture
   [ "$status" -eq 0 ]
 }
+
 @test "missing upstream arm64 architecture rejects proposed manifest" {
-  cat > "$TEST_ROOT/bin/curl" <<'MOCK'
-#!/usr/bin/env bash
-url="${*: -1}"
-case "$url" in
-  *api.github.com*) printf '{"tag_name":"%s","prerelease":false,"draft":false}\n' "${url##*/}" ;;
-  *hub.docker.com*)
-    printf '{"name":"%s","images":[{"os":"linux","architecture":"amd64"}]}\n' "${url##*/}"
-    ;;
-  *) exit 1 ;;
-esac
-MOCK
-  chmod +x "$TEST_ROOT/bin/curl"
-  run bash "$script" discover --wiki-file tests/fixtures/2026-supported.md \
-    --today 2026-10-20 --file "$inventory"
+  mock_upstream
+  export MOCK_MISSING_ARM64=true
+  run discover_live_fixture
   [ "$status" -ne 0 ]
   [[ "$output" == *'lacks amd64 or arm64'* ]]
   [ ! -f "$inventory" ]
@@ -154,16 +164,8 @@ MOCK
 }
 @test "wiki discovery refreshes a rebuilt official image digest" {
   discover_fixture 2026-supported 2026-10-20
-  cat > "$TEST_ROOT/bin/curl" <<'MOCK'
-#!/usr/bin/env bash
-url="${*: -1}"
-case "$url" in
-  *api.github.com*) printf '{"tag_name":"%s","prerelease":false,"draft":false}\n' "${url##*/}" ;;
-  *hub.docker.com*) printf '{"name":"%s","digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","images":[{"os":"linux","architecture":"amd64"},{"os":"linux","architecture":"arm64"}]}\n' "${url##*/}" ;;
-  *) exit 1 ;;
-esac
-MOCK
-  chmod +x "$TEST_ROOT/bin/curl"
+  mock_upstream
+  export MOCK_DIGEST=sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
   run bash "$script" discover --wiki-file tests/fixtures/2026-supported.md \
     --today 2026-10-20 --file "$inventory"
   [ "$status" -eq 0 ]
@@ -187,4 +189,74 @@ MOCK
 @test "web Dockerfile uses a complete SHA256 digest" {
   run grep -Eq '^FROM nginx:alpine@sha256:[a-f0-9]{64}$' .docker/web/Dockerfile
   [ "$status" -eq 0 ]
+}
+
+@test "published releases advance stale wiki and sort patch numbers numerically" {
+  mock_upstream
+  jq '. + [
+    {tag_name:"v33.0.12",draft:false,prerelease:false,published_at:"2026-12-10T10:00:00Z"},
+    {tag_name:"v34.0.7",draft:false,prerelease:false,published_at:"2026-12-10T10:00:00Z"},
+    {tag_name:"v35.0.9",draft:false,prerelease:false,published_at:"2026-12-10T10:00:00Z"},
+    {tag_name:"v35.0.10",draft:false,prerelease:false,published_at:"2026-12-10T10:00:00Z"},
+    {tag_name:"v35.0.11rc1",draft:false,prerelease:false,published_at:"2026-12-10T10:00:00Z"},
+    {tag_name:"v35.0.12",draft:false,prerelease:true,published_at:"2026-12-10T10:00:00Z"},
+    {tag_name:"v35.0.13",draft:true,prerelease:false,published_at:null},
+    {tag_name:"v35.0.14",draft:false,prerelease:false,published_at:"2027-01-01T10:00:00Z"},
+    {tag_name:"v36.0.0",draft:false,prerelease:false,published_at:"2026-12-10T10:00:00Z"}
+  ]' "$TEST_ROOT/releases-1.json" > "$TEST_ROOT/new.json"
+  mv "$TEST_ROOT/new.json" "$TEST_ROOT/releases-1.json"
+  run discover_live_fixture 2026-12-11
+  [ "$status" -eq 0 ]
+  jq -e '[.versions[].image | split(":")[1] | split("-fpm@")[0]] == ["33.0.12","34.0.7","35.0.10"]' "$inventory"
+  run discover_live_fixture 2026-12-11
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'manifest unchanged'* ]]
+}
+
+@test "published releases cannot downgrade an approved patch" {
+  mock_upstream
+  discover_fixture 2026-supported 2026-10-20
+  jq '.versions[2].image = "nextcloud:35.0.10-fpm@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"' "$inventory" > "$TEST_ROOT/newer.json"
+  cp "$TEST_ROOT/newer.json" "$inventory"
+  run discover_live_fixture
+  [ "$status" -ne 0 ]
+  [[ "$output" == *'refusing incomplete discovery'* ]]
+  cmp "$TEST_ROOT/newer.json" "$inventory"
+}
+
+@test "release list paginates when a maintained major is not covered" {
+  mock_upstream
+  jq 'map(select(.tag_name != "v33.0.10")) + [range(98) | {tag_name:("v36.0."+tostring),draft:false,prerelease:true,published_at:"2026-10-15T08:10:00Z"}]' "$TEST_ROOT/releases-1.json" > "$TEST_ROOT/page.json"
+  jq 'map(select(.tag_name == "v33.0.10"))' "$TEST_ROOT/releases-1.json" > "$TEST_ROOT/releases-2.json"
+  mv "$TEST_ROOT/page.json" "$TEST_ROOT/releases-1.json"
+  run discover_live_fixture
+  [ "$status" -eq 0 ]
+  jq -e '[.versions[].major] == [33,34,35]' "$inventory"
+}
+
+@test "a release without an official image does not alter the reviewed manifest" {
+  mock_upstream
+  discover_fixture 2026-supported 2026-10-20
+  cp "$inventory" "$TEST_ROOT/original.json"
+  jq '. + [{tag_name:"v35.0.3",draft:false,prerelease:false,published_at:"2026-10-20T08:10:00Z"}]' "$TEST_ROOT/releases-1.json" > "$TEST_ROOT/new.json"
+  mv "$TEST_ROOT/new.json" "$TEST_ROOT/releases-1.json"
+  export MOCK_MISSING_TAG=35.0.3-fpm
+  run discover_live_fixture
+  [ "$status" -ne 0 ]
+  [[ "$output" == *'retry on the next discovery'* ]]
+  cmp "$TEST_ROOT/original.json" "$inventory"
+  unset MOCK_MISSING_TAG
+  run discover_live_fixture
+  [ "$status" -eq 0 ]
+  [[ "$(jq -r '.versions[-1].image' "$inventory")" == nextcloud:35.0.3-fpm@sha256:* ]]
+}
+
+@test "malformed release listing cannot replace reviewed manifest" {
+  mock_upstream
+  discover_fixture 2026-supported 2026-10-20
+  cp "$inventory" "$TEST_ROOT/original.json"
+  printf '{}\n' > "$TEST_ROOT/releases-1.json"
+  run discover_live_fixture
+  [ "$status" -ne 0 ]
+  cmp "$TEST_ROOT/original.json" "$inventory"
 }

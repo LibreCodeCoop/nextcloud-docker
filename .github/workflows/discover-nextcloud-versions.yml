@@ -2,7 +2,7 @@ name: Discover maintained Nextcloud versions
 
 on:
   schedule:
-    - cron: '21 5,17 * * *'
+    - cron: '11,41 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -55,14 +55,15 @@ jobs:
           title: 'chore(ci): synchronize maintained Nextcloud versions'
           body: |
             Sync the reviewed Nextcloud version manifest with the upstream
-            Maintenance and Release Schedule wiki.
+            Maintenance and Release Schedule wiki (supported majors and EOL),
+            official published releases (patch versions), and Docker Hub (digests).
 
             The discovery job requires official stable release artifacts and
             amd64/arm64 FPM images. Review version additions/removals, patch
             upgrades and EOL transitions before merging. Do not auto-merge.
 
-            The source is the upstream server wiki. This PR does not publish
-            any Docker images.
+            The sources are the upstream support wiki, published releases and official
+            registry. This PR does not publish any Docker images.
           labels: dependencies
 
       # GITHUB_TOKEN pushes do not automatically trigger push/PR workflows.

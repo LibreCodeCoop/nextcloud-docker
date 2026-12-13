@@ -4,7 +4,7 @@
   "versions": [
     {
       "major": 33,
-      "image": "nextcloud:33.0.12-fpm@sha256:3ef6de9122499c79469f9495ffe1ead2028776e85a4350e2056caf9daa85c743",
+      "image": "nextcloud:33.0.12-fpm@sha256:398587725a4f163d4d76646065355ed56aaffda1113aa04704302c761f2317c5",
       "eol": "2027-02"
     },
     {
@@ -14,7 +14,7 @@
     },
     {
       "major": 35,
-      "image": "nextcloud:35.0.4-fpm@sha256:fcb9e287763d4a6fde8235d4a23f9812affb02735d05d11417d12d7baba3cae0",
+      "image": "nextcloud:35.0.4-fpm@sha256:7c58b50ccab5ac65a948dc2a2f5cc4319135aebe28daa09c661e0f32ed853c06",
       "eol": "2027-09"
     }
   ]

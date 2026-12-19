@@ -4,17 +4,17 @@
   "versions": [
     {
       "major": 33,
-      "image": "nextcloud:33.0.12-fpm@sha256:398587725a4f163d4d76646065355ed56aaffda1113aa04704302c761f2317c5",
+      "image": "nextcloud:33.0.12-fpm@sha256:066ead3567a4f1a257f5452081fb4556aea01513f4ebedd83c00f78b062bdd3b",
       "eol": "2027-02"
     },
     {
       "major": 34,
-      "image": "nextcloud:34.0.7-fpm@sha256:d77faae02233c8249b2040c13f6651779d9a0da5c3d22a681015de055262f883",
+      "image": "nextcloud:34.0.7-fpm@sha256:0401d62c588bbba5ddfc87f6c2455e853297ff9ecb78716d8bb034491ba726e2",
       "eol": "2027-06"
     },
     {
       "major": 35,
-      "image": "nextcloud:35.0.4-fpm@sha256:7c58b50ccab5ac65a948dc2a2f5cc4319135aebe28daa09c661e0f32ed853c06",
+      "image": "nextcloud:35.0.4-fpm@sha256:2083ffe8cebbe8cf2be6866d6b8b0c3586af88aef414f8c936fff963ea5841b6",
       "eol": "2027-09"
     }
   ]

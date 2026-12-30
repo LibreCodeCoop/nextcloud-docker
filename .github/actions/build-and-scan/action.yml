@@ -35,7 +35,7 @@ runs:
     # rebuild the small web image so cached apt/apk upgrades cannot go stale.
     - name: Build app image (linux/amd64)
       if: inputs.component == 'app'
-      uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
       with:
         context: .docker/app
         platforms: linux/amd64
@@ -49,7 +49,7 @@ runs:
 
     - name: Build app image (linux/arm64)
       if: inputs.component == 'app'
-      uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
       with:
         context: .docker/app
         platforms: linux/arm64
@@ -63,7 +63,7 @@ runs:
 
     - name: Build web image (linux/amd64)
       if: inputs.component == 'web'
-      uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
       with:
         context: .docker/web
         platforms: linux/amd64
@@ -75,7 +75,7 @@ runs:
 
     - name: Build web image (linux/arm64)
       if: inputs.component == 'web'
-      uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
       with:
         context: .docker/web
         platforms: linux/arm64

@@ -1,23 +1,28 @@
 version: 2
 
+multi-ecosystem-groups:
+  all-dependencies:
+    schedule:
+      interval: daily
+
 updates:
   - package-ecosystem: docker
     directory: /.docker/app
-    schedule:
-      interval: weekly
+    patterns: ["*"]
+    multi-ecosystem-group: all-dependencies
     cooldown:
       default-days: 7
 
   - package-ecosystem: docker
     directory: /.docker/web
-    schedule:
-      interval: daily
+    patterns: ["*"]
+    multi-ecosystem-group: all-dependencies
 
   - package-ecosystem: github-actions
     directories:
       - /
       - /.github/actions/*
-    schedule:
-      interval: weekly
+    patterns: ["*"]
+    multi-ecosystem-group: all-dependencies
     cooldown:
       default-days: 7

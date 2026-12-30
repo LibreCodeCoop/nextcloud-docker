@@ -1,6 +1,8 @@
 #!/usr/bin/env bats
 # Docker is mocked; these tests never push real images to a registry.
 setup() {
+  # Expected failures must not be reported in the summary of the real CI run.
+  unset GITHUB_OUTPUT GITHUB_STEP_SUMMARY
   cd "$BATS_TEST_DIRNAME/../.."
   TEST_ROOT=$(mktemp -d)
   export TEST_ROOT

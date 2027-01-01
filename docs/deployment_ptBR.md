@@ -52,6 +52,8 @@ docker compose -f docker-compose.yml -f docker-compose-postgres.yml up -d
 
 O Compose principal contém Nextcloud FPM, Nginx, Redis e cron. A extensão adiciona o PostgreSQL e conecta os serviços da aplicação e do cron à rede do banco.
 
+As sessões de login ficam no Redis, em `volumes/redis`, e sobrevivem à atualização dos dois contêineres. Para usar outro servidor Redis, defina `REDIS_HOST` e, se houver senha, `REDIS_HOST_PASSWORD` no `.env`.
+
 **Compatibilidade do banco:** o arquivo `docker-compose-postgres.yml` ainda utiliza `postgres:11-alpine`, versão que não recebe mais manutenção. Esse é um exemplo legado, não uma recomendação para produção. Para produção, escolha uma versão do PostgreSQL ainda suportada e compatível com o Nextcloud e planeje a migração dos volumes existentes. Não altere simplesmente a versão principal do PostgreSQL mantendo um diretório de dados antigo. O exemplo Garage S3 usa PostgreSQL 16 de forma independente.
 
 Após a configuração, abra `https://seu-dominio.example/settings/admin/overview` para consultar a visão administrativa.

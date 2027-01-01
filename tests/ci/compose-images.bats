@@ -39,6 +39,31 @@ assert_published_images() {
   assert_published_images docker-compose-garages3.yml "test-version-fpm" "test-version-fpm"
 }
 
+assert_sessions_in_redis() {
+  local config
+
+  config=$(env -u REDIS_HOST -u REDIS_HOST_PASSWORD docker compose \
+    --env-file /dev/null \
+    --project-directory "$REPO_ROOT" \
+    -f "$REPO_ROOT/$1" config --format json) || return 1
+
+  # Without REDIS_HOST the image keeps sessions inside the container, and every
+  # update logs the open tabs out.
+  jq -e --arg data "$REPO_ROOT/volumes/redis" '
+    .services.app.environment.REDIS_HOST == "redis" and
+    (.services.app.environment.REDIS_HOST_PASSWORD == null) and
+    (.services.redis.volumes | any(.source == $data and .target == "/data"))
+  ' <<< "$config" >/dev/null
+}
+
+@test "standard Compose keeps sessions in Redis, on a permanent folder" {
+  assert_sessions_in_redis docker-compose.yml
+}
+
+@test "Garage S3 Compose keeps sessions in Redis, on a permanent folder" {
+  assert_sessions_in_redis docker-compose-garages3.yml
+}
+
 @test "sample environment selects the moving stable-fpm channel" {
   run grep -Fx "NEXTCLOUD_VERSION=stable-fpm" "$REPO_ROOT/.env.example"
   [ "$status" -eq 0 ]

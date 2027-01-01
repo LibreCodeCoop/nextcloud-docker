@@ -52,6 +52,8 @@ docker compose -f docker-compose.yml -f docker-compose-postgres.yml up -d
 
 The main Compose file provides Nextcloud FPM, an Nginx web container, Redis, and cron. The additional Compose file supplies PostgreSQL and connects the app and cron services to its network.
 
+Login sessions are kept in Redis, in `volumes/redis`, so they survive updates of both containers. To use another Redis server, set `REDIS_HOST` and, if it has one, `REDIS_HOST_PASSWORD` in `.env`.
+
 **Database compatibility:** `docker-compose-postgres.yml` currently uses `postgres:11-alpine`, which is no longer a supported PostgreSQL major. This is a legacy example, not a production-ready database policy. Before a production deployment, choose a supported PostgreSQL version compatible with your Nextcloud release and plan any existing volume migration. Do not simply swap PostgreSQL majors against an existing data directory. The Garage S3 example uses a separate PostgreSQL 16 service; its volume is not interchangeable without migration.
 
 After setup, open `https://your-domain.example/settings/admin/overview` to check the administrator overview.
